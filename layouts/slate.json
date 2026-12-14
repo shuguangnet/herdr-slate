@@ -1,0 +1,171 @@
+{
+  "id": "root",
+  "title": "Slate Board",
+  "preview": "layouts/slate.svg",
+  "type": "column",
+  "titlebar": "none",
+  "traffic_lights": [12, 16],
+  "background": "chrome",
+  "terminal_padding": [8, 16],
+  "options": {
+    "palette_mode": {
+      "kind": "choice",
+      "label": "Board theme",
+      "description": "Slate warm stationery sticky-note palette or follow your Herdr theme.",
+      "default": "light",
+      "choices": [
+        { "value": "light", "label": "Slate Light" },
+        { "value": "dark", "label": "Slate Dark" },
+        { "value": "auto", "label": "Auto" },
+        { "value": "herdr", "label": "Herdr Theme" }
+      ]
+    },
+    "auto_advance_review": {
+      "kind": "switch",
+      "label": "Auto move to Review",
+      "description": "Move Doing cards to Review when their linked agent finishes.",
+      "default": true
+    }
+  },
+  "resizable": false,
+  "children": [
+    {
+      "id": "topbar",
+      "type": "block",
+      "size": { "px": 48 },
+      "window_drag": true,
+      "content": {
+        "mod": "slate",
+        "props": { "part": "topbar" }
+      }
+    },
+    {
+      "id": "body",
+      "type": "row",
+      "divider": {
+        "width": 1,
+        "color": "border",
+        "hover": "accent",
+        "active": "accent"
+      },
+      "children": [
+        {
+          "id": "sidebar",
+          "type": "column",
+          "hidden": false,
+          "size": { "px": 248 },
+          "min": 76,
+          "max": 420,
+          "divider": { "width": 1, "color": "border" },
+          "children": [
+            {
+              "id": "sidebar-spaces",
+              "type": "block",
+              "size": { "weight": 1 },
+              "min": 90,
+              "content": { "mod": "spaces" }
+            },
+            {
+              "id": "sidebar-agents",
+              "type": "block",
+              "size": { "weight": 1 },
+              "min": 90,
+              "content": { "mod": "agents" }
+            }
+          ]
+        },
+        {
+          "id": "workspace-view",
+          "type": "stack",
+          "active": "board-view",
+          "children": [
+            {
+              "id": "board-view",
+              "type": "block",
+              "content": {
+                "mod": "slate",
+                "props": { "part": "board" }
+              }
+            },
+            {
+              "id": "terminal-view",
+              "type": "column",
+              "resizable": false,
+              "children": [
+                {
+                  "id": "term-tabs",
+                  "type": "block",
+                  "size": { "px": 38 },
+                  "content": {
+                    "mod": "slate",
+                    "props": { "part": "tabs" }
+                  }
+                },
+                {
+                  "id": "term-main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "gap": 6,
+                      "background": "background",
+                      "border": { "width": 1, "color": "border" },
+                      "focus": { "width": 1, "color": "accent" },
+                      "lone": true,
+                      "header": {
+                        "content": { "mod": "pane" },
+                        "height": 30
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "drawer",
+          "type": "column",
+          "hidden": true,
+          "size": { "px": 450 },
+          "min": 340,
+          "max": 760,
+          "children": [
+            {
+              "id": "drawer-stack",
+              "type": "stack",
+              "active": "drawer-detail",
+              "children": [
+                {
+                  "id": "drawer-detail",
+                  "type": "block",
+                  "content": {
+                    "mod": "slate",
+                    "props": { "part": "detail" }
+                  }
+                },
+                {
+                  "id": "drawer-assistant",
+                  "type": "block",
+                  "content": {
+                    "mod": "slate",
+                    "props": { "part": "assistant" }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "statusbar",
+      "type": "block",
+      "size": { "px": 34 },
+      "content": {
+        "mod": "slate",
+        "props": { "part": "statusbar" }
+      }
+    }
+  ]
+}

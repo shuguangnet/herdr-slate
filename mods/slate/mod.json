@@ -1,0 +1,23 @@
+{
+  "place": "none",
+  "palette": [
+    {
+      "title": "Slate: New task",
+      "command": "slate.new_task",
+      "group": "Slate",
+      "words": "kanban board todo card task"
+    },
+    {
+      "title": "Slate: Toggle board / terminal",
+      "command": "slate.toggle_view",
+      "group": "Slate",
+      "words": "kanban terminal switch view"
+    },
+    {
+      "title": "Slate: Toggle space assistant",
+      "command": "slate.toggle_assistant",
+      "group": "Slate",
+      "words": "assistant ai helper board"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150" fill="none">
+  <rect width="240" height="150" rx="10" fill="#F2EDE3"/>
+  <rect x="0" y="0" width="240" height="22" fill="#F6F2E8"/>
+  <line x1="0" y1="22" x2="240" y2="22" stroke="#DCD4C4" stroke-width="1"/>
+  <rect x="10" y="7" width="34" height="8" rx="3" fill="#26231E" opacity="0.75"/>
+  <rect x="194" y="5" width="36" height="12" rx="4" fill="#E85A2A"/>
+  <!-- Left Spaces & Agents sidebar -->
+  <rect x="0" y="22" width="44" height="114" fill="#EDE7DB"/>
+  <line x1="44" y1="22" x2="44" y2="136" stroke="#DCD4C4" stroke-width="1"/>
+  <rect x="6" y="30" width="32" height="7" rx="3" fill="#3262D9" opacity="0.28"/>
+  <rect x="6" y="42" width="28" height="6" rx="2.5" fill="#26231E" opacity="0.16"/>
+  <rect x="6" y="52" width="24" height="6" rx="2.5" fill="#26231E" opacity="0.12"/>
+  <line x1="6" y1="78" x2="38" y2="78" stroke="#D5CCBC" stroke-width="1"/>
+  <rect x="6" y="86" width="30" height="6" rx="2.5" fill="#E85A2A" opacity="0.28"/>
+  <rect x="6" y="96" width="26" height="6" rx="2.5" fill="#129B62" opacity="0.25"/>
+  <rect x="6" y="106" width="28" height="6" rx="2.5" fill="#26231E" opacity="0.12"/>
+  <!-- 4 Kanban columns -->
+  <rect x="52" y="30" width="41" height="100" rx="6" fill="#EBE5D9" stroke="#DED7C8"/>
+  <rect x="98" y="30" width="41" height="100" rx="6" fill="#EBE5D9" stroke="#DED7C8"/>
+  <rect x="144" y="30" width="41" height="100" rx="6" fill="#EBE5D9" stroke="#DED7C8"/>
+  <rect x="190" y="30" width="42" height="100" rx="6" fill="#EBE5D9" stroke="#DED7C8"/>
+  <!-- Column status dots -->
+  <circle cx="58" cy="38" r="2.2" fill="#3262D9"/>
+  <circle cx="104" cy="38" r="2.2" fill="#E85A2A"/>
+  <circle cx="150" cy="38" r="2.2" fill="#C88400"/>
+  <circle cx="196" cy="38" r="2.2" fill="#129B62"/>
+  <!-- Sticky cards -->
+  <rect x="55" y="46" width="35" height="26" rx="4" fill="#FDF0ED" stroke="#EBBCB1"/>
+  <rect x="55" y="77" width="35" height="24" rx="4" fill="#FBF9F3" stroke="#DDD4C2"/>
+  <rect x="101" y="46" width="35" height="30" rx="4" fill="#FDF4CF" stroke="#E3C864"/>
+  <rect x="101" y="81" width="35" height="26" rx="4" fill="#F3ECFE" stroke="#C3ADF2"/>
+  <rect x="147" y="46" width="35" height="28" rx="4" fill="#E6F7EF" stroke="#9BD6BA"/>
+  <rect x="193" y="46" width="36" height="30" rx="4" fill="#EAF2FE" stroke="#A5C6F5"/>
+  <!-- Footer bar -->
+  <rect x="0" y="136" width="240" height="14" fill="#F6F2E8"/>
+  <line x1="0" y1="136" x2="240" y2="136" stroke="#DCD4C4" stroke-width="1"/>
+</svg>

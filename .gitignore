@@ -1,0 +1,6 @@
+.DS_Store
+*.log
+gpui-kit.d.ts
+herdr.d.ts
+jsconfig.json
+node_modules/
