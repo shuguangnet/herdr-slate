@@ -1,0 +1,7 @@
+{
+  "layout:slate": {
+    "ctrl-shift-n": "slate.new_task",
+    "ctrl-shift-v": "slate.toggle_view",
+    "ctrl-shift-k": "slate.toggle_assistant"
+  }
+}

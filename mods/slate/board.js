@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { openOverlay, spaces, window, checking, nextCommand } from "herdr";
+import { openOverlay, spaces, window, checking, nextCommand, notify } from "herdr";
 import { STATUSES, getPalette, cardStyle, priorityMeta } from "./theme.js";
 import {
   ALL_SPACES,
@@ -10,6 +10,8 @@ import {
   resolveCurrentSpace,
   createCard,
   moveCardStatus,
+  reorderCard,
+  archiveDoneCards,
   openCardDetail,
   openAssistant,
   switchMainView,
@@ -20,10 +22,13 @@ import {
   summarizeCardRuntime,
   syncAutoAdvance,
   dispatchCardToCollaborator,
+  isCardDispatching,
   getDefaultAgentSpec,
   openTerminalWindow,
   getUnboundRunningAgents,
   refreshKnownAgents,
+  getCachedGitSummary,
+  refreshGitSummary,
 } from "./agents.js";
 import { icon, statusDot, collabBadge } from "./ui.js";
 
@@ -45,6 +50,7 @@ export function initBoard(view, cx) {
   view.hoveredCard = null;
   view.drag = null; // { cardId, fromStatus, startX, startY, moved }
   view.hoverLane = null;
+  view.hoverDropCardId = null;
 
   if (!checking()) {
     const sp = resolveCurrentSpace().space;
@@ -144,7 +150,18 @@ function renderCard(view, p, card, rt, ui, showSpaceChip, cx) {
   const doneChk = card.checklist.filter((i) => i.done).length;
   const snippet = cleanSnippet(card.body);
   const pri = priorityMeta(card.priority);
-  const spaceName = showSpaceChip ? rt.spaceById.get(card.spaceId)?.name : null;
+  const spaceObj = rt.spaceById.get(card.spaceId);
+  const spaceName = showSpaceChip ? spaceObj?.name : null;
+  const dispatching = isCardDispatching(card.id);
+  const dropBeforeThis =
+    Boolean(view.drag?.moved) &&
+    view.drag?.cardId !== card.id &&
+    view.hoverDropCardId === card.id;
+
+  const gitInfo =
+    (card.status === "doing" || card.status === "review") && spaceObj?.folder
+      ? getCachedGitSummary(spaceObj.folder, spaceObj.machine)
+      : null;
 
   const borderColor = selected
     ? p.accent
@@ -155,37 +172,52 @@ function renderCard(view, p, card, rt, ui, showSpaceChip, cx) {
         : cs.border;
 
   return v_flex()
-    .id(`card-${card.id}`)
-    .relative()
+    .id(`card-wrap-${card.id}`)
     .w_full()
-    .rounded(10)
-    .bg(cs.bg)
-    .border(selected || summary.hasBlocked ? 1.5 : 1)
-    .border_color(borderColor)
-    .shadow_sm()
-    .cursor_pointer()
-    .when(isDraggingThis, (el) => el.opacity(0.45))
-    .on_hover((on, cx) => {
-      if (on) view.hoveredCard = card.id;
-      else if (view.hoveredCard === card.id) view.hoveredCard = null;
-      cx.notify();
-    })
-    .on_mouse_down("left", (e, cx) => {
-      const pos = e.position ?? { x: 0, y: 0 };
-      view.drag = {
-        cardId: card.id,
-        fromStatus: card.status,
-        startX: pos.x,
-        startY: pos.y,
-        moved: false,
-      };
-      cx.notify();
-    })
-    .on_click((_e, cx) => {
-      if (view.drag?.moved) return;
-      openCardDetail(card.id);
-      cx.notify();
-    })
+    .gap(5)
+    .when(dropBeforeThis, (el) => el.child(div().w_full().h(3).rounded(2).bg(p.accent)))
+    .child(
+      v_flex()
+        .id(`card-${card.id}`)
+        .relative()
+        .w_full()
+        .rounded(10)
+        .bg(cs.bg)
+        .border(selected || summary.hasBlocked ? 1.5 : 1)
+        .border_color(borderColor)
+        .shadow_sm()
+        .cursor_pointer()
+        .when(isDraggingThis, (el) => el.opacity(0.45))
+        .when(card.archived, (el) => el.opacity(0.65))
+        .on_hover((on, cx) => {
+          if (on) {
+            view.hoveredCard = card.id;
+            if (view.drag?.moved && view.drag.cardId !== card.id) {
+              view.hoverDropCardId = card.id;
+              view.hoverLane = card.status;
+            }
+          } else {
+            if (view.hoveredCard === card.id) view.hoveredCard = null;
+            if (view.hoverDropCardId === card.id) view.hoverDropCardId = null;
+          }
+          cx.notify();
+        })
+        .on_mouse_down("left", (e, cx) => {
+          const pos = e.position ?? { x: 0, y: 0 };
+          view.drag = {
+            cardId: card.id,
+            fromStatus: card.status,
+            startX: pos.x,
+            startY: pos.y,
+            moved: false,
+          };
+          cx.notify();
+        })
+        .on_click((_e, cx) => {
+          if (view.drag?.moved) return;
+          openCardDetail(card.id);
+          cx.notify();
+        })
     // Washi tape decorative strip centered on top edge
     .child(
       h_flex()
@@ -338,6 +370,27 @@ function renderCard(view, p, card, rt, ui, showSpaceChip, cx) {
                       .child(icon("message", 11.5, p.inkMuted))
                       .child(String(card.activity.length - 1)),
                   ),
+                )
+                .when(card.attachments.length > 0, (r) =>
+                  r.child(
+                    h_flex()
+                      .gap(3)
+                      .items_center()
+                      .child(icon("folder", 11, p.inkMuted))
+                      .child(String(card.attachments.length)),
+                  ),
+                )
+                .when(Boolean(gitInfo?.isRepo && gitInfo.files > 0), (r) =>
+                  r.child(
+                    div()
+                      .px(5)
+                      .py(1)
+                      .rounded(4)
+                      .bg(p.surfaceWell)
+                      .text_size(10.2)
+                      .text_color(p.inkSecondary)
+                      .child(`Δ${gitInfo.files}`),
+                  ),
                 ),
             )
             .child(
@@ -392,10 +445,10 @@ function renderCard(view, p, card, rt, ui, showSpaceChip, cx) {
                       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
                       .on_click((_e, cx) => {
                         cx.stop_propagation();
-                        executeCard(card, cx);
+                        if (!dispatching) executeCard(card, cx);
                       })
                       .child(icon("play", 10, p.doing))
-                      .child("执行"),
+                      .child(dispatching ? "启动中..." : "执行"),
                   ),
                 )
                 // Collaborator pills for non-todo or assigned cards
@@ -416,6 +469,7 @@ function renderCard(view, p, card, rt, ui, showSpaceChip, cx) {
                 ),
             ),
         ),
+    ),
     );
 }
 
@@ -425,6 +479,10 @@ export function renderBoard(view, cx) {
   const rt = buildRuntimeIndex();
   const { mode, space } = resolveCurrentSpace();
   const showSpaceChip = mode === "all";
+
+  if (!checking() && space?.folder) {
+    refreshGitSummary(space.folder, space.machine ?? null, cx);
+  }
 
   let cards = getVisibleCards();
   if (ui.blockedOnly) {
@@ -470,9 +528,11 @@ export function renderBoard(view, cx) {
       if (!view.drag) return;
       const { cardId, fromStatus, moved } = view.drag;
       const targetLane = view.hoverLane;
+      const beforeId = view.hoverDropCardId;
       view.drag = null;
       view.hoverLane = null;
-      if (moved && targetLane && targetLane !== fromStatus) {
+      view.hoverDropCardId = null;
+      if (moved && targetLane) {
         const card = cards.find((c) => c.id === cardId);
         if (card) {
           if (targetLane === "doing" && fromStatus === "todo") {
@@ -480,10 +540,10 @@ export function renderBoard(view, cx) {
             if (sum.liveCount === 0) {
               executeCard(card, cx);
             } else {
-              moveCardStatus(cardId, targetLane);
+              reorderCard(cardId, targetLane, beforeId);
             }
-          } else {
-            moveCardStatus(cardId, targetLane);
+          } else if (targetLane !== fromStatus || (beforeId && beforeId !== cardId)) {
+            reorderCard(cardId, targetLane, beforeId);
           }
         }
       }
@@ -552,6 +612,26 @@ export function renderBoard(view, cx) {
                     .font_medium()
                     .text_color(p.accent)
                     .child("释放移入"),
+                ),
+              )
+              .when(!dropHot && st.id === "done" && list.length > 0, (el) =>
+                el.child(
+                  div()
+                    .id("lane-archive-done")
+                    .px(7)
+                    .py(2)
+                    .rounded(6)
+                    .text_size(11)
+                    .text_color(p.inkMuted)
+                    .cursor_pointer()
+                    .hover((s) => s.bg(p.hover).text_color(p.ink))
+                    .tooltip("归档当前所有已完成任务")
+                    .on_click((_e, cx) => {
+                      const n = archiveDoneCards(mode === "single" ? space?.id : null);
+                      if (n > 0) notify({ title: `已归档 ${n} 项已完成任务`, body: "可在筛选器中开启「显示已归档」找回", level: "info" });
+                      cx.notify();
+                    })
+                    .child("归档全部"),
                 ),
               ),
           )
@@ -697,7 +777,8 @@ export function renderBoard(view, cx) {
                             .text_color(p.accent)
                             .cursor_pointer()
                             .on_click((_e, cx) => {
-                              seedSampleTasks(space?.id ?? "");
+                              const added = seedSampleTasks(space?.id ?? "");
+                              if (added === 0) notify({ title: "示例卡片已存在", level: "info" });
                               cx.notify();
                             })
                             .child("加载示例卡片"),

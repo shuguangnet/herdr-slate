@@ -30,10 +30,10 @@ A sticky-note Kanban task board layout for Herdr App inspired by `az-zephyr/slat
 ## Built from
 
 - **Layout:** `layouts/slate.json` (`titlebar: "none"`, `traffic_lights: [12, 16]`, root `column` → `topbar`, `body` (`sidebar` + `workspace-view` stack + `drawer` stack), `statusbar`).
-- **Layout options:** `palette_mode` (`light` | `dark` | `auto` | `herdr`) and `auto_advance_review` (switch, default `true`).
-- **Shipped mods used:** `spaces`, `agents`, `pane`, `new-menu`.
+- **Layout options:** `palette_mode` (`light` | `dark` | `auto` | `herdr`), `auto_advance_review` (switch, default `true`), and `auto_switch_terminal` (switch, default `true`, switches from board to terminal when clicking an agent in the left sidebar).
+- **Shipped mods used:** `spaces`, `agents`, `pane`, `new-menu`, `worktree`.
 - **Custom mod:** `mods/slate/` using `props.part` (`topbar`, `board`, `detail`, `assistant`, `statusbar`, `tabs`, `new-task`, `collab-picker`, `space-picker`, `filter-menu`, `default-agent-picker`, `term-window-bar`).
-- **Herdr APIs:** `spaces`, `agents`, `terminals`, `panes`, `knownAgents`, `run`, `hc`, `openOverlay`, `closeOverlay`, `notify`, `shared`, `setShared`, `theme`, `settings`, `layout`, `layoutOptions`, `window`, `appHome`, `home`, `readTextFile`, `checking`, `nextCommand`, plus `fs/promises` for persisting `tasks.json`.
+- **Herdr APIs:** `spaces`, `agents`, `terminals`, `panes`, `focused`, `knownAgents`, `run`, `hc`, `exec`, `pickFiles`, `openOverlay`, `closeOverlay`, `notify`, `shared`, `setShared`, `theme`, `settings`, `layout`, `layoutOptions`, `window`, `appHome`, `home`, `readTextFile`, `checking`, `nextCommand`, plus `fs/promises` for persisting `tasks.json`.
 - **Assets:** `layouts/slate.svg` and 33 self-contained icons in `mods/slate/icons/*.svg`.
 
 ## Watch out

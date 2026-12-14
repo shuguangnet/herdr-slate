@@ -15,12 +15,14 @@ const DEFAULT_UI = {
   filterCollaborator: null,
   filterPriority: null,
   blockedOnly: false,
+  showArchived: false,
 };
 
 const store = {
   loaded: false,
   loading: false,
   rev: 0,
+  suppressAutoSwitchUntil: 0,
   writeChain: Promise.resolve(),
   data: {
     version: 1,
@@ -81,6 +83,16 @@ function normalizeCard(raw, idx = 0) {
           text: typeof a.text === "string" ? a.text : "",
         }))
       : [],
+    attachments: Array.isArray(raw?.attachments)
+      ? raw.attachments
+          .filter((a) => a && typeof a.path === "string" && a.path.trim())
+          .map((a) => ({
+            id: typeof a.id === "string" && a.id ? a.id : uid("att"),
+            path: a.path.trim(),
+            name: typeof a.name === "string" && a.name ? a.name : a.path.trim().split(/[\\/]/).pop() || a.path.trim(),
+          }))
+      : [],
+    archived: Boolean(raw?.archived),
     pinned: Boolean(raw?.pinned),
     createdAt: typeof raw?.createdAt === "number" ? raw.createdAt : now,
     updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : now,
@@ -196,6 +208,7 @@ export function getVisibleCards() {
 
   return store.data.cards
     .filter((c) => {
+      if (!ui.showArchived && c.archived) return false;
       if (mode === "single" && space && c.spaceId && c.spaceId !== space.id) return false;
       if (ui.filterTag && !c.tags.includes(ui.filterTag)) return false;
       if (ui.filterPriority && c.priority !== ui.filterPriority) return false;
@@ -256,6 +269,8 @@ export function createCard(input) {
       tags: input.tags ?? [],
       checklist: input.checklist ?? [],
       collaborators: input.collaborators ?? [],
+      attachments: input.attachments ?? [],
+      archived: Boolean(input.archived),
       activity: [
         {
           id: uid("act"),
@@ -305,6 +320,104 @@ export function moveCardStatus(cardId, nextStatus, note = "", author = "我") {
   persist();
   bumpRev();
   return card;
+}
+
+export function reorderCard(cardId, targetStatus, beforeCardId = null) {
+  const card = getCardById(cardId);
+  if (!card) return null;
+  const changedStatus = card.status !== targetStatus;
+  if (changedStatus) {
+    const labelMap = { todo: "待办", doing: "进行中", review: "待验收", done: "已完成" };
+    card.status = targetStatus;
+    card.activity.push({
+      id: uid("act"),
+      at: Date.now(),
+      author: "我",
+      kind: "status",
+      text: `将状态调整为「${labelMap[targetStatus] ?? targetStatus}」`,
+    });
+  }
+  const peers = store.data.cards
+    .filter((c) => c.status === targetStatus && c.id !== cardId && !c.archived)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.order - b.order || b.updatedAt - a.updatedAt);
+
+  const insertAt = beforeCardId ? peers.findIndex((c) => c.id === beforeCardId) : -1;
+  if (insertAt >= 0) peers.splice(insertAt, 0, card);
+  else peers.unshift(card);
+
+  peers.forEach((c, idx) => {
+    c.order = idx;
+  });
+  card.updatedAt = Date.now();
+  persist();
+  bumpRev();
+  return card;
+}
+
+export function archiveDoneCards(spaceId = null) {
+  let count = 0;
+  const now = Date.now();
+  for (const c of store.data.cards) {
+    if (c.status === "done" && !c.archived && (!spaceId || c.spaceId === spaceId)) {
+      c.archived = true;
+      c.updatedAt = now;
+      count += 1;
+    }
+  }
+  if (count > 0) {
+    persist();
+    bumpRev();
+  }
+  return count;
+}
+
+export function toggleArchiveCard(cardId) {
+  const card = getCardById(cardId);
+  if (!card) return;
+  card.archived = !card.archived;
+  card.updatedAt = Date.now();
+  persist();
+  bumpRev();
+}
+
+export function addAttachments(cardId, paths) {
+  const card = getCardById(cardId);
+  if (!card || !Array.isArray(paths) || !paths.length) return;
+  const existing = new Set(card.attachments.map((a) => a.path));
+  let changed = false;
+  for (const rawPath of paths) {
+    const clean = String(rawPath ?? "").trim();
+    if (!clean || existing.has(clean)) continue;
+    existing.add(clean);
+    card.attachments.push({
+      id: uid("att"),
+      path: clean,
+      name: clean.split(/[\\/]/).pop() || clean,
+    });
+    changed = true;
+  }
+  if (changed) {
+    card.updatedAt = Date.now();
+    persist();
+    bumpRev();
+  }
+}
+
+export function removeAttachment(cardId, attId) {
+  const card = getCardById(cardId);
+  if (!card) return;
+  card.attachments = card.attachments.filter((a) => a.id !== attId);
+  card.updatedAt = Date.now();
+  persist();
+  bumpRev();
+}
+
+export function suppressAutoTerminalSwitch(ms = 700) {
+  store.suppressAutoSwitchUntil = Date.now() + ms;
+}
+
+export function isAutoTerminalSwitchSuppressed() {
+  return Date.now() < store.suppressAutoSwitchUntil;
 }
 
 export function deleteCard(cardId) {
@@ -477,6 +590,7 @@ export function closeDrawer() {
 
 export function switchMainView(view) {
   const target = view === "terminal" ? "terminal" : "board";
+  if (target === "board") suppressAutoTerminalSwitch(800);
   setUiState({ view: target });
   run("layout.select", {
     stack: "workspace-view",
@@ -590,5 +704,14 @@ export function seedSampleTasks(spaceId) {
       ],
     },
   ];
-  for (const s of samples) createCard(s);
+  const existingTitles = new Set(
+    store.data.cards.filter((c) => !c.archived && (!sid || c.spaceId === sid)).map((c) => c.title),
+  );
+  let added = 0;
+  for (const s of samples) {
+    if (existingTitles.has(s.title)) continue;
+    createCard(s);
+    added += 1;
+  }
+  return added;
 }

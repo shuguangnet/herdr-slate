@@ -1,6 +1,6 @@
 import { div, image } from "gpui-kit";
 import { h_flex, InputState, Input } from "gpui-base";
-import { spaces, agents, run, openOverlay, window, layout, settings, checking } from "herdr";
+import { spaces, agents, focused, run, openOverlay, window, layout, layoutOptions, settings, checking } from "herdr";
 import { getPalette } from "./theme.js";
 import {
   ALL_SPACES,
@@ -13,6 +13,8 @@ import {
   toggleSidebar,
   openCardDetail,
   getVisibleCards,
+  isAutoTerminalSwitchSuppressed,
+  suppressAutoTerminalSwitch,
 } from "./store.js";
 import { buildRuntimeIndex, summarizeCardRuntime, refreshKnownAgents } from "./agents.js";
 import { I, icon, pillButton } from "./ui.js";
@@ -44,6 +46,9 @@ export function initTopbar(view, cx) {
     cx.notify();
   });
 
+  view.lastFocusedKey = `${focused()?.space ?? ""}|${focused()?.pane ?? ""}|${focused()?.terminal ?? ""}`;
+  view.lastSpaceId = spaces().find((s) => s.active)?.id ?? null;
+
   if (!checking()) {
     const sp = resolveCurrentSpace().space;
     refreshKnownAgents(sp?.machine ?? null, cx);
@@ -56,6 +61,29 @@ export function renderTopbar(view, cx) {
   const win = window();
   const { mode, space } = resolveCurrentSpace();
   const rt = buildRuntimeIndex();
+
+  // Detect external agent click in the left sidebar and auto-switch to terminal view
+  const curSpaceId = spaces().find((s) => s.active)?.id ?? null;
+  const f = focused();
+  const curFocusKey = `${f?.space ?? ""}|${f?.pane ?? ""}|${f?.terminal ?? ""}`;
+  if (curSpaceId !== view.lastSpaceId) {
+    view.lastSpaceId = curSpaceId;
+    // Switching spaces in sidebar focuses a new pane too; only auto-switch if focus changed to an agent while staying or clicking sidebar agent
+    suppressAutoTerminalSwitch(450);
+  }
+  if (curFocusKey !== view.lastFocusedKey) {
+    view.lastFocusedKey = curFocusKey;
+    const isAgentFocused = Boolean(f?.terminal && rt.agentByTerminal.has(f.terminal));
+    if (
+      !checking() &&
+      ui.view !== "terminal" &&
+      layoutOptions()?.auto_switch_terminal !== false &&
+      isAgentFocused &&
+      !isAutoTerminalSwitchSuppressed()
+    ) {
+      cx.timer.after(0, () => switchMainView("terminal"));
+    }
+  }
 
   // Keep input synchronized if cleared externally
   if (view.searchInput && view.searchInput.value() !== (ui.search ?? "")) {
@@ -70,7 +98,8 @@ export function renderTopbar(view, cx) {
     (ui.filterTag ? 1 : 0) +
     (ui.filterCollaborator ? 1 : 0) +
     (ui.filterPriority ? 1 : 0) +
-    (ui.blockedOnly ? 1 : 0);
+    (ui.blockedOnly ? 1 : 0) +
+    (ui.showArchived ? 1 : 0);
 
   const root = layout();
   const macInset =

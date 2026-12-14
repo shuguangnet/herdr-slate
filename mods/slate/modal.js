@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { spaces, closeOverlay, props, run, checking } from "herdr";
+import { spaces, closeOverlay, props, run, pickFiles, checking } from "herdr";
 import { CARD_COLOR_ORDER, PRIORITIES, getPalette, cardStyle } from "./theme.js";
 import {
   ALL_SPACES,
@@ -16,6 +16,7 @@ import {
   getDefaultAgentKey,
   setDefaultAgentKey,
   openCardDetail,
+  suppressAutoTerminalSwitch,
 } from "./store.js";
 import {
   buildRuntimeIndex,
@@ -54,6 +55,7 @@ export function initModal(view, part, cx) {
     view.draftColor = "coral";
     view.draftPriority = "medium";
     view.draftChecklist = [];
+    view.draftAttachments = [];
     const def = getDefaultAgentSpec(space);
     view.selectedCollabs = def
       ? [{ mode: "agent", programKey: def.key, name: def.name, icon: def.icon, tint: def.tint, argv: def.run }]
@@ -108,6 +110,11 @@ function renderNewTaskModal(view, p, cx) {
       color: view.draftColor,
       tags,
       checklist,
+      attachments: view.draftAttachments.map((path, idx) => ({
+        id: `att_${Date.now().toString(36)}_${idx}`,
+        path,
+        name: path.split(/[\\/]/).pop() || path,
+      })),
       collaborators: autoExecute ? [] : view.selectedCollabs,
     });
 
@@ -400,6 +407,80 @@ function renderNewTaskModal(view, p, cx) {
                 .border_color(p.border)
                 .text_size(12.2)
                 .text_color(p.ink),
+            ),
+        )
+        // Attachments picker
+        .child(
+          v_flex()
+            .gap(5)
+            .child(
+              h_flex()
+                .items_center()
+                .justify_between()
+                .child(label(`参考附件 (${view.draftAttachments.length})`))
+                .child(
+                  div()
+                    .id("nt-pick-files")
+                    .px(8)
+                    .py(3)
+                    .rounded(6)
+                    .bg(p.surfaceWell)
+                    .border_1()
+                    .border_color(p.border)
+                    .text_size(11.2)
+                    .text_color(p.accent)
+                    .cursor_pointer()
+                    .on_click((_e, cx) => {
+                      cx.spawn(async (cx) => {
+                        try {
+                          const picked = await pickFiles({ prompt: "选择任务参考文件", multiple: true });
+                          if (picked?.length) {
+                            const existing = new Set(view.draftAttachments);
+                            for (const fp of picked) {
+                              if (!existing.has(fp)) view.draftAttachments.push(fp);
+                            }
+                          }
+                        } catch {}
+                        cx.notify();
+                      });
+                    })
+                    .child("+ 选择文件"),
+                ),
+            )
+            .when(view.draftAttachments.length > 0, (el) =>
+              el.child(
+                h_flex()
+                  .flex_wrap()
+                  .gap(5)
+                  .children(
+                    view.draftAttachments.map((fp, idx) =>
+                      h_flex()
+                        .id(`nt-att-${idx}`)
+                        .h(22)
+                        .px(7)
+                        .gap(5)
+                        .items_center()
+                        .rounded(6)
+                        .bg(p.surfaceWell)
+                        .border_1()
+                        .border_color(p.border)
+                        .text_size(11)
+                        .text_color(p.inkSecondary)
+                        .child(div().max_w(160).truncate().child(fp.split(/[\\/]/).pop() || fp))
+                        .child(
+                          div()
+                            .id(`nt-att-rm-${idx}`)
+                            .text_color(p.inkMuted)
+                            .cursor_pointer()
+                            .on_click((_e, cx) => {
+                              view.draftAttachments.splice(idx, 1);
+                              cx.notify();
+                            })
+                            .child(icon("x", 10)),
+                        ),
+                    ),
+                  ),
+              ),
             ),
         )
         .child(
@@ -747,6 +828,7 @@ function renderSpacePickerPopup(p) {
           all.map((s) => {
             const active = ui.spaceFilter !== ALL_SPACES && ((ui.spaceFilter ?? all.find((x) => x.active)?.id) === s.id);
             return row(`sp-${s.id}`, s.name, s.machine ?? "", active, countOf(s.id), () => {
+              suppressAutoTerminalSwitch(700);
               setUiState({ spaceFilter: null });
               run("space.select", { id: s.id });
             });
@@ -795,7 +877,13 @@ function renderFilterPopup(p) {
             .text_color(p.accent)
             .cursor_pointer()
             .on_click(() =>
-              setUiState({ filterTag: null, filterCollaborator: null, filterPriority: null, blockedOnly: false }),
+              setUiState({
+                filterTag: null,
+                filterCollaborator: null,
+                filterPriority: null,
+                blockedOnly: false,
+                showArchived: false,
+              }),
             )
             .child("清空筛选"),
         ),
@@ -823,6 +911,23 @@ function renderFilterPopup(p) {
             .on_click(() => setUiState({ blockedOnly: !ui.blockedOnly }))
             .child(div().text_size(12.2).text_color(ui.blockedOnly ? p.blocked : p.ink).child("仅显示「待确认」任务"))
             .when(ui.blockedOnly, (el) => el.child(icon("check", 13, p.blocked))),
+        )
+        // Archived toggle
+        .child(
+          h_flex()
+            .id("flt-archived")
+            .px(10)
+            .py(7)
+            .rounded(8)
+            .bg(ui.showArchived ? p.accentSoft : p.surfaceWell)
+            .border_1()
+            .border_color(ui.showArchived ? p.accentBorder : p.border)
+            .items_center()
+            .justify_between()
+            .cursor_pointer()
+            .on_click(() => setUiState({ showArchived: !ui.showArchived }))
+            .child(div().text_size(12.2).text_color(ui.showArchived ? p.accent : p.ink).child("显示已归档任务"))
+            .when(ui.showArchived, (el) => el.child(icon("check", 13, p.accent))),
         )
         // Priority
         .child(

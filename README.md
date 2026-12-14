@@ -6,13 +6,14 @@
 
 ## 核心特性
 
-- **四列任务状态看板**：`待办 (Todo)`、`进行中 (Doing)`、`待验收 (Review)`、`已完成 (Done)`，支持指针拖拽跨列流转与悬停快捷操作，同时实时映射 Herdr Agent 状态（`working` / `blocked` / `done` / `idle`）。
-- **左侧原生 Spaces & Agents 面板**：默认展示 Herdr 左侧工作区与 Agent 状态面板，支持本地与远程 SSH 机器（如 `mac-mini`），顶栏一键折叠/展开并与看板空间双向联动。
-- **持久化待办记忆**：任务卡片、清单项（Checklist）、标签、便签配色、Markdown 文档、协作者绑定、时间线与各空间默认 Agent 全部持久化至 `~/.config/herdr-app/data/slate-board/tasks.json`，支持列内 `+ 快速添加待办` 与跨重启记忆。
+- **四列任务状态看板**：`待办 (Todo)`、`进行中 (Doing)`、`待验收 (Review)`、`已完成 (Done)`，支持**跨列拖拽与同列上下调序**、已完成一键归档收纳与历史归档找回，实时映射 Herdr Agent 状态（`working` / `blocked` / `done` / `idle`）。
+- **左侧原生 Spaces & Agents 面板联动**：默认展示 Herdr 左侧工作区与 Agent 状态面板，支持本地与远程 SSH 机器（如 `mac-mini`），**点击左侧任意 Agent 自动切入对应终端**，空间切换与看板双向同步。
+- **持久化待办记忆与附件**：任务卡片、清单项（Checklist）、标签、便签配色、参考文件附件（`pickFiles`）、Markdown 文档、协作者绑定、时间线与各空间默认 Agent 全部持久化至 `~/.config/herdr-app/data/slate-board/tasks.json`，支持列内 `+ 快速添加待办`。
 - **灵活选择协作者与双模式调度**：
   - 自动发现当前 Space 所在机器已安装的 Coding Agent（`knownAgents`，如 Codex、Claude Code、Antigravity、OpenCode、Gemini 等）；
-  - 支持**启动新 Agent Tab**（`tab.new { argv, task }`）或**直接指派给运行中的在线会话**（`hc send`），支持单卡多协作者分工；
-  - 协作者处于 `blocked` 时自动高亮「待确认」角标与底栏提醒，可在详情抽屉内直接预览终端输出、发送回复、弹出独立终端悬浮窗或一键切入全屏终端视图。
+  - 支持**启动新 Agent Tab**（`tab.new { argv, task }`，自动写入 `hc label slate.card=<cardId>` 固化绑定并防重复派发）或**直接指派给运行中的在线会话**（`hc send`），支持单卡多协作者分工与终端停止/后台控制；
+  - 协作者处于 `blocked` 时自动高亮「待确认」角标与底栏提醒，详情抽屉提供终端输出预览、**一键快捷审批按钮（允许 / 回车继续 / 拒绝 / Esc）**、自定义回复、独立终端悬浮窗与一键切入终端。
+- **Git 改动摘要与 Worktree 集成**：在任务卡片与详情抽屉实时展示关联目录的 Git 分支与 `+/-` 改动文件数（兼容远程机器），并可一键唤起 Herdr 原生 `worktree` 弹窗。
 - **空间助手抽屉**：总览当前空间聚焦任务与风险阻塞，支持一键将 Herdr 中未纳管的在线 Agent 导入建卡，以及将多行需求整理为可勾选的待办清单批量创建。
 - **Slate 便利贴双套主题**：提供暖纸亮色、暖炭暗色、跟随系统亮暗与跟随 Herdr 主题色 4 种风格，底栏一键切换，亦可在 `Settings > Look` 中配置。
 
@@ -31,6 +32,14 @@ herdr-app do layout.switch --name slate
 ```
 
 或按 `Ctrl+Shift+L` 轮换布局至 **Slate Board**。
+
+### 推荐快捷键（可选）
+
+可将仓库根目录 [keys.json](keys.json) 中的 `layout:slate` 片段合并至 `~/.config/herdr-app/keys.json`：
+
+- `Ctrl+Shift+N`：新建任务卡片
+- `Ctrl+Shift+V`：切换「看板 / 终端」视图
+- `Ctrl+Shift+K`：打开 / 收起空间助手
 
 ### 本地开发模式（软链）
 

@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, TextView } from "gpui-base";
-import { openOverlay, notify, checking } from "herdr";
+import { openOverlay, notify, pickFiles, spaces, checking } from "herdr";
 import { STATUSES, PRIORITIES, CARD_COLOR_ORDER, getPalette, cardStyle, statusMeta, priorityMeta } from "./theme.js";
 import {
   ensureStoreLoaded,
@@ -8,12 +8,15 @@ import {
   getCardById,
   updateCard,
   moveCardStatus,
+  toggleArchiveCard,
   deleteCard,
   toggleChecklist,
   addChecklistItem,
   removeChecklistItem,
   addTag,
   removeTag,
+  addAttachments,
+  removeAttachment,
   removeCollaborator,
   addActivity,
   closeDrawer,
@@ -26,11 +29,17 @@ import {
   jumpToTerminal,
   readTerminalSnippet,
   sendReplyToTerminal,
+  sendKeyToTerminal,
+  stopCollaboratorTerminal,
+  parkCollaboratorTerminal,
+  getCachedGitSummary,
+  refreshGitSummary,
 } from "./agents.js";
 import { icon, agentGraphic, statusDot, formatDuration, formatTime } from "./ui.js";
 
 export function initDetail(view, cx) {
   ensureStoreLoaded(cx);
+  view.handle = cx.focus_handle();
   view.editingTitle = false;
   view.editingBody = false;
   view.addingTag = false;
@@ -196,12 +205,44 @@ export function renderDetail(view, cx) {
   const doneChk = card.checklist.filter((i) => i.done).length;
   const pct = totalChk > 0 ? Math.round((doneChk / totalChk) * 100) : 0;
 
+  const targetSpace = spaces().find((s) => s.id === card.spaceId) ?? spaces().find((s) => s.active) ?? null;
+  const activePaneCwd =
+    summary.details
+      .map((d) => (d.info.pane ? rt.allPanes.find((pn) => pn.pane === d.info.pane)?.cwd : null))
+      .find(Boolean) ??
+    targetSpace?.folder ??
+    null;
+  if (activePaneCwd) refreshGitSummary(activePaneCwd, targetSpace?.machine ?? null, cx);
+  const git = activePaneCwd ? getCachedGitSummary(activePaneCwd, targetSpace?.machine ?? null) : null;
+
+  const quickApprove = (collab, terminal, labelText, payload, keyName, cx) => {
+    cx.spawn(async (cx) => {
+      if (keyName) {
+        sendKeyToTerminal(terminal, keyName);
+      } else {
+        await sendReplyToTerminal(terminal, payload);
+      }
+      addActivity(card.id, "我", "reply", `快捷响应 @${collab.name}：${labelText}`);
+      notify({ title: `已发送「${labelText}」给 ${collab.name}`, level: "info" });
+      await cx.sleep(600);
+      fetchSnippet(view, terminal, cx);
+      cx.notify();
+    });
+  };
+
   return v_flex()
     .id("drawer-detail")
     .size_full()
     .min_h(0)
     .bg(p.drawerBg)
     .text_color(p.ink)
+    .track_focus(view.handle)
+    .on_key_down((e, cx) => {
+      if (e.key === "escape" && !view.editingTitle && !view.editingBody && !view.addingTag) {
+        closeDrawer();
+        cx.stop_propagation();
+      }
+    })
     // Colored top header bar (matches card paper tint)
     .child(
       h_flex()
@@ -286,6 +327,27 @@ export function renderDetail(view, cx) {
             ),
         )
         .child(div().flex_1())
+        // Archive toggle
+        .child(
+          div()
+            .id("dt-archive")
+            .h(24)
+            .px(7)
+            .flex()
+            .items_center()
+            .rounded(6)
+            .bg(card.archived ? p.accentSoft : "#00000000")
+            .text_size(11)
+            .text_color(card.archived ? p.accent : p.inkMuted)
+            .cursor_pointer()
+            .hover((s) => s.bg(p.hover).text_color(p.ink))
+            .tooltip(card.archived ? "恢复此归档任务" : "归档收纳此任务")
+            .on_click((_e, cx) => {
+              toggleArchiveCard(card.id);
+              cx.notify();
+            })
+            .child(card.archived ? "已归档" : "归档"),
+        )
         // Pin bookmark toggle
         .child(
           div()
@@ -605,6 +667,59 @@ export function renderDetail(view, cx) {
                 ),
             ),
         )
+        // Git workspace & worktree summary bar
+        .when(Boolean(git?.isRepo), (el) =>
+          el.child(
+            h_flex()
+              .px(10)
+              .py(7)
+              .gap(8)
+              .items_center()
+              .rounded(8)
+              .bg(p.surface)
+              .border_1()
+              .border_color(p.border)
+              .text_size(11.5)
+              .child(icon("folder", 12.5, p.inkMuted))
+              .child(div().font_semibold().text_color(p.ink).truncate().child(git.branch || "git"))
+              .child(
+                git.files > 0
+                  ? h_flex()
+                      .gap(5)
+                      .items_center()
+                      .child(div().text_color(p.inkSecondary).child(`${git.files} 改动`))
+                      .when(git.insertions > 0, (r) => r.child(div().text_color(p.done).child(`+${git.insertions}`)))
+                      .when(git.deletions > 0, (r) => r.child(div().text_color(p.danger).child(`-${git.deletions}`)))
+                  : div().text_color(p.inkMuted).child("工作区干净"),
+              )
+              .child(div().flex_1())
+              .child(
+                div()
+                  .id("dt-worktree")
+                  .px(7)
+                  .py(3)
+                  .rounded(6)
+                  .bg(p.surfaceWell)
+                  .border_1()
+                  .border_color(p.border)
+                  .text_size(11)
+                  .text_color(p.accent)
+                  .cursor_pointer()
+                  .hover((s) => s.bg(p.accentSoft))
+                  .tooltip("为此任务创建或切换独立 Git Worktree 分支")
+                  .on_click(() =>
+                    openOverlay({
+                      mod: "worktree",
+                      kind: "dialog",
+                      width: 460,
+                      height: 280,
+                      props: { space: targetSpace?.id, folder: activePaneCwd, action: "new" },
+                    }),
+                  )
+                  .child("Worktree"),
+              ),
+          ),
+        )
         // Highlighted Blocked / Decision card (mirrors Screenshot 2!)
         .when(Boolean(blockedTarget), (el) => {
           const { collab, info } = blockedTarget;
@@ -687,6 +802,74 @@ export function renderDetail(view, cx) {
                   .overflow_y_scrollbar()
                   .id("dt-blk-snippet")
                   .child(snippet),
+              )
+              .child(
+                h_flex()
+                  .gap(6)
+                  .flex_wrap()
+                  .child(
+                    div()
+                      .id("dt-blk-yes")
+                      .px(9)
+                      .py(4)
+                      .rounded(6)
+                      .bg(p.doneSoft)
+                      .border_1()
+                      .border_color(p.done)
+                      .text_size(11.2)
+                      .font_semibold()
+                      .text_color(p.done)
+                      .cursor_pointer()
+                      .on_click((_e, cx) => quickApprove(collab, info.terminal, "允许 (y)", "y", null, cx))
+                      .child("允许 (y)"),
+                  )
+                  .child(
+                    div()
+                      .id("dt-blk-enter")
+                      .px(9)
+                      .py(4)
+                      .rounded(6)
+                      .bg(p.surfaceRaised)
+                      .border_1()
+                      .border_color(p.border)
+                      .text_size(11.2)
+                      .text_color(p.ink)
+                      .cursor_pointer()
+                      .hover((s) => s.bg(p.hover))
+                      .on_click((_e, cx) => quickApprove(collab, info.terminal, "回车确认", "", "enter", cx))
+                      .child("回车继续"),
+                  )
+                  .child(
+                    div()
+                      .id("dt-blk-no")
+                      .px(9)
+                      .py(4)
+                      .rounded(6)
+                      .bg(p.dangerSoft)
+                      .border_1()
+                      .border_color(p.danger)
+                      .text_size(11.2)
+                      .text_color(p.danger)
+                      .cursor_pointer()
+                      .on_click((_e, cx) => quickApprove(collab, info.terminal, "拒绝 (n)", "n", null, cx))
+                      .child("拒绝 (n)"),
+                  )
+                  .child(
+                    div()
+                      .id("dt-blk-esc")
+                      .px(8)
+                      .py(4)
+                      .rounded(6)
+                      .bg(p.surfaceRaised)
+                      .border_1()
+                      .border_color(p.border)
+                      .text_size(11.2)
+                      .text_color(p.inkMuted)
+                      .cursor_pointer()
+                      .hover((s) => s.bg(p.hover).text_color(p.ink))
+                      .on_click((_e, cx) => quickApprove(collab, info.terminal, "中断 (Esc)", "", "escape", cx))
+                      .child("Esc"),
+                  ),
               )
               .child(
                 h_flex()
@@ -897,6 +1080,44 @@ export function renderDetail(view, cx) {
                               .cursor_pointer()
                               .on_click(() => jumpToTerminal(info.terminal, info.pane))
                               .child("终端 >"),
+                          )
+                          .child(
+                            div()
+                              .id(`dt-col-park-${collab.id}`)
+                              .h(22)
+                              .px(6)
+                              .flex()
+                              .items_center()
+                              .rounded(6)
+                              .text_size(10.8)
+                              .text_color(p.inkMuted)
+                              .cursor_pointer()
+                              .hover((s) => s.bg(p.hover).text_color(p.ink))
+                              .tooltip("关闭其分屏但保持后台运行")
+                              .on_click((_e, cx) => {
+                                parkCollaboratorTerminal(card, collab);
+                                cx.notify();
+                              })
+                              .child("后台"),
+                          )
+                          .child(
+                            div()
+                              .id(`dt-col-stop-${collab.id}`)
+                              .h(22)
+                              .px(6)
+                              .flex()
+                              .items_center()
+                              .rounded(6)
+                              .text_size(10.8)
+                              .text_color(p.danger)
+                              .cursor_pointer()
+                              .hover((s) => s.bg(p.dangerSoft))
+                              .tooltip("终止该协作者终端进程")
+                              .on_click((_e, cx) => {
+                                stopCollaboratorTerminal(card, collab);
+                                cx.notify();
+                              })
+                              .child("停止"),
                           ),
                       )
                       .child(
@@ -1055,6 +1276,84 @@ export function renderDetail(view, cx) {
                         ? TextView.markdown(`dt-md-${card.id}`, card.body).selectable(true)
                         : "暂无任务说明，点击右上角「编辑」补充目标与验收标准。",
                     ),
+            ),
+        )
+        // Attachments section (local reference files fed into prompt)
+        .child(
+          v_flex()
+            .gap(6)
+            .child(
+              h_flex()
+                .items_center()
+                .justify_between()
+                .child(div().text_size(12.2).font_semibold().text_color(p.ink).child(`参考附件 (${card.attachments.length})`))
+                .child(
+                  h_flex()
+                    .id("dt-att-add")
+                    .h(24)
+                    .px(8)
+                    .gap(4)
+                    .items_center()
+                    .rounded(6)
+                    .bg(p.surfaceWell)
+                    .border_1()
+                    .border_color(p.border)
+                    .text_size(11.2)
+                    .text_color(p.inkSecondary)
+                    .cursor_pointer()
+                    .hover((s) => s.bg(p.hover).text_color(p.ink))
+                    .on_click((_e, cx) => {
+                      cx.spawn(async (cx) => {
+                        try {
+                          const picked = await pickFiles({ prompt: "选择任务参考文件", multiple: true });
+                          if (picked?.length) addAttachments(card.id, picked);
+                        } catch (err) {
+                          notify({ title: "无法选择文件", body: String(err), level: "error" });
+                        }
+                        cx.notify();
+                      });
+                    })
+                    .child(icon("plus", 11, p.inkSecondary))
+                    .child("添加附件"),
+                ),
+            )
+            .when(card.attachments.length > 0, (el) =>
+              el.child(
+                h_flex()
+                  .flex_wrap()
+                  .gap(6)
+                  .children(
+                    card.attachments.map((att) =>
+                      h_flex()
+                        .id(`dt-att-${att.id}`)
+                        .h(24)
+                        .px(8)
+                        .gap(5)
+                        .items_center()
+                        .rounded(6)
+                        .bg(p.surface)
+                        .border_1()
+                        .border_color(p.border)
+                        .text_size(11.2)
+                        .text_color(p.inkSecondary)
+                        .tooltip(att.path)
+                        .child(icon("folder", 11, p.inkMuted))
+                        .child(div().max_w(160).truncate().child(att.name))
+                        .child(
+                          div()
+                            .id(`dt-att-rm-${att.id}`)
+                            .text_color(p.inkMuted)
+                            .cursor_pointer()
+                            .hover((s) => s.text_color(p.danger))
+                            .on_click((_e, cx) => {
+                              removeAttachment(card.id, att.id);
+                              cx.notify();
+                            })
+                            .child(icon("x", 10)),
+                        ),
+                    ),
+                  ),
+              ),
             ),
         )
         // Checklist section with progress bar

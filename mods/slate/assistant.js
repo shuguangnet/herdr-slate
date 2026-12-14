@@ -20,6 +20,7 @@ import { icon, statusDot, agentGraphic } from "./ui.js";
 
 export function initAssistant(view, cx) {
   ensureStoreLoaded(cx);
+  view.handle = cx.focus_handle();
   view.tab = "focus"; // "focus" | "risk" | "sessions" | "plan"
   view.draftInput = TextareaState.new({
     placeholder: "粘贴多行想法或需求清单（每行一条），帮你整理成待确认的新建任务卡片...",
@@ -139,6 +140,13 @@ export function renderAssistant(view, cx) {
     .min_h(0)
     .bg(p.drawerBg)
     .text_color(p.ink)
+    .track_focus(view.handle)
+    .on_key_down((e, cx) => {
+      if (e.key === "escape") {
+        closeDrawer();
+        cx.stop_propagation();
+      }
+    })
     // Header
     .child(
       h_flex()

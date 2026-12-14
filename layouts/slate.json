@@ -25,6 +25,12 @@
       "label": "Auto move to Review",
       "description": "Move Doing cards to Review when their linked agent finishes.",
       "default": true
+    },
+    "auto_switch_terminal": {
+      "kind": "switch",
+      "label": "Switch to terminal on agent click",
+      "description": "Automatically switch from board to terminal view when selecting an agent in the sidebar.",
+      "default": true
     }
   },
   "resizable": false,
